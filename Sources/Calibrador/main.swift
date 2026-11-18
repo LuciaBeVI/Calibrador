@@ -7,12 +7,16 @@ import Carbon.HIToolbox
 if CommandLine.arguments.contains("--selftest") {
     exit(SelfTest.run())
 }
+if let i = CommandLine.arguments.firstIndex(of: "--compare") {
+    exit(CompareCLI.run(Array(CommandLine.arguments[(i + 1)...])))
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static let shared = AppDelegate()
 
     private var statusItem: NSStatusItem!
     private var cancellables = Set<AnyCancellable>()
+    private var appearanceObs: NSKeyValueObservation?
     private var windows: [String: NSWindow] = [:]
     private var pattern: PatternWindow?
     private var ticks = 0
@@ -24,7 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        // Perfil claro/oscuro: se sigue la apariencia del sistema (también cuando cambia sola al atardecer).
+        appearanceObs = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { app, _ in
+            Store.shared.updateAppearance(app.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        }
         Store.shared.brightness = Brightness.current()
+        // Copia de seguridad inicial de lo ya calibrado, para poder volver a ello.
+        if Store.shared.settings.stripSnapshots.isEmpty,
+           Store.shared.settings.strips.contains(where: { $0.tint != 0 || $0.warm != 0 || $0.lum != 0 }) {
+            Store.shared.saveStripSnapshot(auto: true)
+        }
+        // Una sola vez: se reinicia el velo de la franja (los valores de las primeras pruebas quedaron desajustados).
+        if !UserDefaults.standard.bool(forKey: "calibrador.stripReset.v2") {
+            Store.shared.resetStrip()
+            UserDefaults.standard.set(true, forKey: "calibrador.stripReset.v2")
+        }
         GammaEngine.shared.refresh()
 
         ActivityLog.add("Calibrador iniciado")
@@ -160,10 +178,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         add("Abrir ajustes…", #selector(openSettings))
         add("Corrección activa", #selector(toggleEnabled), on: s.enabled)
-        add("Invertir pantalla (modo oscuro simple)", #selector(toggleInvert), on: s.invert)
+        add("Corrección de la franja activa", #selector(toggleStrip), on: s.stripOn)
         menu.addItem(.separator())
         add("Patrón de prueba", #selector(openPattern))
         add("Analizar foto…", #selector(openAnalyzer))
+        add("Comparar con otra pantalla…", #selector(openComparator))
+        add("Mapear la franja defectuosa…", #selector(openStripMapper))
+        add("Guardar calibración de la franja", #selector(saveStrip))
+        if !s.stripSnapshots.isEmpty {
+            let sub = NSMenu()
+            for (i, n) in s.stripSnapshots.enumerated().reversed() {
+                let it = NSMenuItem(title: n.name, action: #selector(restoreStrip(_:)), keyEquivalent: "")
+                it.target = self; it.tag = i
+                sub.addItem(it)
+            }
+            let parent = NSMenuItem(title: "Restaurar calibración de la franja", action: nil, keyEquivalent: "")
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+        add("Reiniciar velo de la franja", #selector(resetStripVeil))
         add("Diagnóstico de pantalla…", #selector(openHardware))
         menu.addItem(.separator())
         add("Abrir al iniciar sesión", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
@@ -177,9 +210,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openFailures() { showFailures() }
     @objc private func openSettings() { showSettings() }
     @objc private func toggleEnabled() { Store.shared.settings.enabled.toggle() }
-    @objc private func toggleInvert() { Store.shared.settings.invert.toggle() }
+    @objc private func saveStrip() { Store.shared.saveStripSnapshot() }
+    @objc private func restoreStrip(_ sender: NSMenuItem) { Store.shared.restoreStripSnapshot(sender.tag) }
+    @objc private func toggleStrip() { Store.shared.settings.stripOn.toggle(); StripOverlay.shared.refresh() }
     @objc private func openPattern() { showPattern() }
     @objc private func openAnalyzer() { showAnalyzer() }
+    @objc private func openComparator() { showComparator() }
+    @objc private func openStripMapper() { showStripMapper() }
     @objc private func openHardware() { showHardware() }
     @objc private func quit() { NSApp.terminate(nil) }
 
@@ -218,6 +255,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func showSettings() { show("main", "Calibrador", MainView()) }
     func showAnalyzer() { show("analyzer", "Analizar foto de la pantalla", AnalyzerView()) }
+    @objc func resetStripVeil() { Store.shared.resetStrip(); StripOverlay.shared.refresh() }
+    func showStripMapper() {
+        pattern?.close()
+        let p = PatternWindow(startMode: 8)
+        pattern = p
+        NSApp.activate(ignoringOtherApps: true)
+        p.makeKeyAndOrderFront(nil)
+    }
+    func showComparator() { show("comparator", "Comparar con otra pantalla", ComparatorView()) }
     func showFailures() { show("failures", "Registro de fallas", FailuresView()) }
 
     func showPattern() {

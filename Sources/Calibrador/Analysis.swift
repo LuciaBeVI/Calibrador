@@ -174,7 +174,16 @@ enum SelfTest {
         let clean = bad.sanitized()
         let sane = clean.strength == 1 && clean.high.g.gain == 0.5 && clean.high.r.gamma == 2
         print("Validación de valores corruptos: \(sane ? "OK" : "FALLO")")
-        if after < 0.04 && after < before / 2 && sane { print("OK"); return 0 }
+        // Los ajustes guardados por versiones anteriores (sin los campos de perfil oscuro) deben seguir leyéndose.
+        var old = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings()))) as? [String: Any] ?? [:]
+        old.removeValue(forKey: "autoAppearance"); old.removeValue(forKey: "dark")
+        var oldS = Settings(); oldS.high.g.gain = 0.9
+        old["high"] = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(oldS.high))) ?? [:]
+        let decoded = (try? JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: old)))
+        let compatOK = decoded != nil && decoded!.autoAppearance == false && decoded!.dark.g.gain == 0.9
+        print("Lectura de ajustes de versiones anteriores: \(compatOK ? "OK" : "FALLO")")
+        let compareOK = CompareTest.run() && compatOK
+        if after < 0.04 && after < before / 2 && sane && compareOK { print("OK"); return 0 }
         print("FALLO"); return 1
     }
 }

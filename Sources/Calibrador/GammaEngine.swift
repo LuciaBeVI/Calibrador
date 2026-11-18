@@ -12,6 +12,7 @@ final class GammaEngine {
     var bypass = false
 
     func effective(_ s: Settings, brightness: Double?) -> Correction {
+        if s.autoAppearance && Store.shared.systemDark { return s.dark }     // perfil del modo oscuro del Mac
         guard s.adaptive, let b = brightness else { return s.high }
         let t = min(max((b - s.lowBrightness) / max(1 - s.lowBrightness, 0.01), 0), 1)
         return Correction.mix(s.low, s.high, t)
@@ -23,7 +24,6 @@ final class GammaEngine {
         let s = Store.shared.settings
         let corr = effective(s, brightness: Store.shared.brightness)
         let strength = calibrating ? 1.0 : s.strength
-        let invert = calibrating ? false : s.invert
         let correcting = calibrating || s.enabled
 
         var rt = [CGGammaValue](repeating: 0, count: 256)
@@ -32,7 +32,7 @@ final class GammaEngine {
             let x = Double(i) / 255
             var out = (x, x, x)
             if !bypass {
-                let base = invert ? 1 - x : x
+                let base = x
                 out = (base, base, base)
                 if correcting {
                     let c = (corr.r.apply(base), corr.g.apply(base), corr.b.apply(base))
@@ -54,6 +54,7 @@ final class GammaEngine {
             }
         }
         TintOverlay.shared.refresh()
+        StripOverlay.shared.refresh()
     }
 
     /// Compara la tabla activa de la pantalla con la deseada (tolerancia de un nivel de 8 bits).

@@ -33,6 +33,15 @@ extension Settings {
         s.lowBrightness = clampFinite(lowBrightness, 0.05, 0.9, 0.25)
         s.high = high.sanitized()
         s.low = low.sanitized()
+        s.dark = dark.sanitized()
+        s.stripSnapshots = stripSnapshots.suffix(20).map {
+            StripSnapshot(name: String($0.name.prefix(80)), date: $0.date, on: $0.on, tint: clampFinite($0.tint, -1, 1, 0), warm: clampFinite($0.warm, -1, 1, 0), lum: clampFinite($0.lum, -1, 1, 0),
+                          strips: $0.strips.prefix(30).map { StripEntry(level: clampFinite($0.level, 0, 1, 0.25), x0: clampFinite($0.x0, 0, 1, 0), x1: clampFinite($0.x1, 0, 1, 0), tint: clampFinite($0.tint, -1, 1, 0), warm: clampFinite($0.warm, -1, 1, 0), lum: clampFinite($0.lum, -1, 1, 0)) })
+        }
+        s.stripTint = clampFinite(stripTint, -1, 1, 0)
+        s.stripWarm = clampFinite(stripWarm, -1, 1, 0)
+        s.stripLum = clampFinite(stripLum, -1, 1, 0)
+        s.strips = strips.prefix(30).map { StripEntry(level: clampFinite($0.level, 0, 1, 0.25), x0: clampFinite($0.x0, 0, 1, 0), x1: clampFinite($0.x1, 0, 1, 0), tint: clampFinite($0.tint, -1, 1, 0), warm: clampFinite($0.warm, -1, 1, 0), lum: clampFinite($0.lum, -1, 1, 0)) }
         s.overlay.left = clampFinite(overlay.left, -1, 1, 0)
         s.overlay.right = clampFinite(overlay.right, -1, 1, 0)
         s.overlay.top = clampFinite(overlay.top, -1, 1, 0)

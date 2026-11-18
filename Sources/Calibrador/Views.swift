@@ -56,6 +56,11 @@ struct MainView: View {
                         }
                         Spacer()
                         Button("Aplicar") { store.apply(m) }
+                        Button("Usar como perfil oscuro") {
+                            store.previous = store.settings
+                            store.settings.autoAppearance = true
+                            store.settings.dark = m.settings.high
+                        }
                         Button("Borrar") { AppDelegate.shared.confirmDelete(m) }
                     }
                 }
@@ -106,6 +111,19 @@ struct MainView: View {
                     Slider(value: $store.settings.strength, in: 0...1)
                     Text("\(Int(store.settings.strength * 100)) %").monospacedDigit().frame(width: 46)
                 }
+                Toggle("Perfil distinto para el modo oscuro del Mac (cambia solo)", isOn: $store.settings.autoAppearance)
+                    .onChange(of: store.settings.autoAppearance) { on in
+                        if on { store.settings.dark = store.settings.high }      // al activarlo, el oscuro parte igual que el claro
+                        else { store.editingDark = false }
+                    }
+                if store.settings.autoAppearance {
+                    Picker("Perfil que estás editando", selection: $store.editingDark) {
+                        Text("Claro").tag(false)
+                        Text("Oscuro").tag(true)
+                    }.pickerStyle(.segmented)
+                    Text("Ahora el Mac está en modo \(store.systemDark ? "oscuro" : "claro"), así que se está usando el perfil \(store.systemDark ? "oscuro" : "claro"). Para ver lo que editas, pon el Mac en ese modo.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
                 Toggle("Ajustar según el brillo de la pantalla", isOn: $store.settings.adaptive)
                 if store.settings.adaptive {
                     Picker("Perfil que estás editando", selection: $store.editingLow) {
@@ -127,6 +145,10 @@ struct MainView: View {
                     Button("Punto de partida") { store.applyStarter() }
                     Button("Patrón de prueba") { AppDelegate.shared.showPattern() }
                     Button("Analizar foto…") { AppDelegate.shared.showAnalyzer() }
+                    Button("Comparar con otra pantalla…") { AppDelegate.shared.showComparator() }
+                    Button("Mapear la franja…") { AppDelegate.shared.showStripMapper() }
+                    Toggle("Corrección de la franja", isOn: $store.settings.stripOn)
+                    Button("Guardar calibración de la franja") { store.saveStripSnapshot() }
                 }
                 HStack {
                     Button("Registrar parpadeo") { FailureLog.shared.record("Parpadeo") }
@@ -137,7 +159,6 @@ struct MainView: View {
                     Button("Restablecer perfil") { store.reset() }
                     Button("Diagnóstico…") { AppDelegate.shared.showHardware() }
                 }
-                Toggle("Invertir pantalla (modo oscuro simple)", isOn: $store.settings.invert)
             }.padding(16)
         }.frame(minWidth: 460, minHeight: 620)
     }
